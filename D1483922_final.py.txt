@@ -1,0 +1,200 @@
+# ==============================================================================
+# 班級：行銷二甲
+# 姓名：張翌恩
+# 學號：D1483922
+# 題目：上機實作 - 廣告成效分析與投放建議
+# 環境：Python 3（不需額外套件，無檔案讀寫）
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 一、題目原始資料與預設門檻（保留原始值，程式執行過程中不覆寫或修改）
+# ------------------------------------------------------------------------------
+ads = [
+    {"campaign": " A_Search ", "impressions": 1000,
+     "clicks": 30, "cost": 600, "orders": 6},
+    {"campaign": "B_Social", "impressions": 2000,
+     "clicks": 40, "cost": 600, "orders": 3},
+    {"campaign": "C_Video", "impressions": 0,
+     "clicks": 0, "cost": 0, "orders": 0},
+    {"campaign": "D_Email", "impressions": 500,
+     "clicks": 20, "cost": 200, "orders": 0},
+    {"campaign": "E_Retarget", "impressions": 1000,
+     "clicks": 40, "cost": 900, "orders": 6},
+    {"campaign": "F_Event", "impressions": 1000,
+     "clicks": 0, "cost": 0, "orders": 0},
+]
+
+CTR_MIN = 0.03      # 預設最低點擊率門檻（比例形式，0.03 代表 3%）
+CPA_LIMIT = 100     # 預設最高單筆訂單廣告成本上限（元）
+
+
+# ------------------------------------------------------------------------------
+# 二、題目指定之核心函式（純函式設計：僅透過參數接收資料，不存取外層變數）
+# ------------------------------------------------------------------------------
+def calc_metrics(impressions, clicks, cost, orders):
+    """計算廣告的點擊率（CTR）與每筆訂單廣告成本（CPA）。
+
+    參數:
+        impressions (int): 曝光次數。
+        clicks (int): 點擊數。
+        cost (int): 花費（元）。
+        orders (int): 訂單數。
+
+    回傳:
+        tuple[float | None, float | None]: (ctr, cpa)
+            - ctr 以比例保存（例如 0.03 代表 3%），曝光為 0 時為 None。
+            - cpa 單位為元，訂單為 0 時為 None。
+            - 計算結果不預先四捨五入，以維持後續比較與彙總精確度。
+    """
+    # 分母為 0 時回傳 None，避免除以零錯誤且不將無法計算誤記為 0
+    ctr = None if impressions == 0 else clicks / impressions
+    cpa = None if orders == 0 else cost / orders
+    return ctr, cpa
+
+
+def decide(impressions, ctr, cpa, ctr_min=0.03, cpa_limit=100):
+    """依據優先順序與門檻條件，回傳單支廣告的投放建議。
+
+    判斷順序（包含相等條件）：
+        1. 曝光為 0 -> 「尚無曝光」
+        2. CTR >= ctr_min 且 CPA 非 None 且 CPA <= cpa_limit -> 「加碼」
+        3. 其餘 CTR >= ctr_min -> 「觀察轉換」
+        4. 其餘 -> 「換素材」
+
+    參數:
+        impressions (int): 曝光次數。
+        ctr (float | None): 比例形式的 CTR。
+        cpa (float | None): 金額形式的 CPA。
+        ctr_min (float): 點擊率門檻，預設為 0.03。
+        cpa_limit (int | float): CPA 上限門檻，預設為 100。
+
+    回傳:
+        str: 四種投放建議字串之一。
+    """
+    if impressions == 0:
+        return "尚無曝光"
+    if ctr is not None and ctr >= ctr_min and cpa is not None and cpa <= cpa_limit:
+        return "加碼"
+    if ctr is not None and ctr >= ctr_min:
+        return "觀察轉換"
+    return "換素材"
+
+
+# ------------------------------------------------------------------------------
+# 三、輔助顯示與單組測試分析流程
+# ------------------------------------------------------------------------------
+def format_metrics(ctr, cpa):
+    """將 CTR 與 CPA 轉換為報表顯示文字，僅在輸出階段進行四捨五入。
+
+    規則:
+        - CTR 以百分比顯示並保留兩位小數；None 顯示為 NA。
+        - CPA 以金額顯示並保留兩位小數；None 顯示為 NA。
+    """
+    ctr_text = "NA" if ctr is None else f"{ctr * 100:.2f}%"
+    cpa_text = "NA" if cpa is None else f"{cpa:.2f}"
+    return ctr_text, cpa_text
+
+
+def analyze_ads(test_name, ad_list, ctr_min, cpa_limit):
+    """以統一流程執行單組廣告資料分析，印出逐筆結果與整體摘要。
+
+    參數:
+        test_name (str): 測試名稱（例如「測試一」）。
+        ad_list (list[dict]): 本次分析要處理的廣告資料串列。
+        ctr_min (float): 本次分析採用的 CTR 門檻。
+        cpa_limit (int | float): 本次分析採用的 CPA 上限門檻。
+    """
+    print(f"=== {test_name} ===")
+    print(f"門檻設定：CTR_MIN={ctr_min:.2f}, CPA_LIMIT={cpa_limit}")
+
+    # 每組測試皆重新初始化名單、分類計數與四項加總變數
+    scale_up_list = []
+    counts = {
+        "尚無曝光": 0,
+        "加碼": 0,
+        "觀察轉換": 0,
+        "換素材": 0,
+    }
+    total_impressions = 0
+    total_clicks = 0
+    total_cost = 0
+    total_orders = 0
+
+    # 依原始資料順序逐筆處理廣告
+    for ad in ad_list:
+        # 去除頭尾空白並轉小寫，另存至新變數，不改動原始 dict 內容
+        clean_name = ad["campaign"].strip().lower()
+        impressions = ad["impressions"]
+        clicks = ad["clicks"]
+        cost = ad["cost"]
+        orders = ad["orders"]
+
+        # 呼叫兩個指定函式計算指標與判定建議
+        ctr, cpa = calc_metrics(impressions, clicks, cost, orders)
+        advice = decide(impressions, ctr, cpa, ctr_min, cpa_limit)
+
+        # 更新分類統計與加碼名單（保持來源順序）
+        counts[advice] += 1
+        if advice == "加碼":
+            scale_up_list.append(clean_name)
+
+        # 累計四項原始總數（後續用於計算加權整體指標）
+        total_impressions += impressions
+        total_clicks += clicks
+        total_cost += cost
+        total_orders += orders
+
+        # 格式化輸出逐筆廣告結果（格式對齊範例：雙空格分隔）
+        ctr_text, cpa_text = format_metrics(ctr, cpa)
+        print(f"{clean_name}  CTR={ctr_text}  CPA={cpa_text}  建議={advice}")
+
+    # 使用加總後的總數重新呼叫 calc_metrics 計算整體指標（不可直接平均各支指標）
+    overall_ctr, overall_cpa = calc_metrics(
+        total_impressions, total_clicks, total_cost, total_orders
+    )
+    overall_ctr_text, overall_cpa_text = format_metrics(overall_ctr, overall_cpa)
+
+    # 印出完整整體摘要（當資料為空串列時亦會正確輸出 0、[] 與 NA）
+    total_classified = sum(counts.values())
+    print("--- 整體摘要 ---")
+    print(f"廣告數：{len(ad_list)}")
+    print(
+        f"分類筆數：尚無曝光={counts['尚無曝光']}, "
+        f"加碼={counts['加碼']}, "
+        f"觀察轉換={counts['觀察轉換']}, "
+        f"換素材={counts['換素材']}"
+        f"（合計={total_classified}）"
+    )
+    print(f"加碼名單：{scale_up_list}")
+    print(
+        f"四項總數：總曝光={total_impressions}, "
+        f"總點擊={total_clicks}, "
+        f"總花費={total_cost}, "
+        f"總訂單={total_orders}"
+    )
+    print(f"整體指標：整體 CTR={overall_ctr_text}  整體 CPA={overall_cpa_text}")
+    print()
+
+
+# ------------------------------------------------------------------------------
+# 四、執行四組必要測試（不覆寫原始 ads、CTR_MIN 與 CPA_LIMIT）
+# ------------------------------------------------------------------------------
+def main():
+    """依序執行題目要求的四組測試案例。"""
+    # 測試一：完整 ads、預設門檻 CTR_MIN=0.03 與 CPA_LIMIT=100
+    analyze_ads("測試一", ads, CTR_MIN, CPA_LIMIT)
+
+    # 測試二：完整 ads、僅將 CTR_MIN 調整為 0.04（檢查門檻相等與建議變更）
+    analyze_ads("測試二", ads, 0.04, CPA_LIMIT)
+
+    # 測試三：建立僅含 ads[2] 的新串列、恢復 CTR_MIN=0.03 與 CPA_LIMIT=100
+    single_zero_impression_ads = [ads[2]]
+    analyze_ads("測試三", single_zero_impression_ads, CTR_MIN, CPA_LIMIT)
+
+    # 測試四：空串列 []、CTR_MIN=0.03 與 CPA_LIMIT=100
+    empty_ads = []
+    analyze_ads("測試四", empty_ads, CTR_MIN, CPA_LIMIT)
+
+
+if __name__ == "__main__":
+    main()
